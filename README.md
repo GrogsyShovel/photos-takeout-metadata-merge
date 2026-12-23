@@ -16,6 +16,7 @@ Inspired by [google-metadata-matcher](https://github.com/Greegko/google-metadata
 *   **Smart JSON matching**  
     Finds the correct photo/video even when JSON names are irregular:
     *   `.supplemental-metadata.json`, `.suppl.json`, `.supp.json`, numbered `(...).json`.
+    *   `photo.jpg.supplemental-metadata(2).json` and `photo.jpg(2).json` look for `photo(2).jpg` or `photo (2).jpg`. Missing or ambiguous numbered matches count as failed. Unnumbered sidecars no longer guess a duplicate number.
     *   JSON basenames with extra dots or trailing dots (`IMG_3063..json`).
     *   JSON basenames that lack a media extension (e.g., `IMG_3063.json`).
     *   Compound stems (e.g., `IMG_3063.h.json` → `IMG_3063.h.jpeg`).
