@@ -35,9 +35,9 @@ def progress_bar(iterable, prefix='', suffix='', decimals=1, length=40, fill='â–
 # Google Takeout JSON helpers
 # ------------------------------------------------------------
 
-# Catch more Takeout sidecar variants: supplemental-metadata, suppl, supp, and stray counters
+# Strip the sidecar suffix but preserve the duplicate counter.
 SIDE_SUFFIX_RE = re.compile(
-    r"\.(supplemental\-metadata|supp\-metadata|suppl|supp)(\(\d+\))?$",
+    r"\.(supplemental-metadata|supplemental|supp-metadata|suppl|supp)(?= *(?:\(\d+\))?$)",
     re.IGNORECASE
 )
 
@@ -147,12 +147,32 @@ def search_media(path: str, title: str, edited_word: str) -> Optional[str]:
             f"{stem}-{edited_word.upper()}{dotext}",# -EDITED
             f"{stem} - {edited_word}{dotext}",      # " - edited"
             f"{stem} ({edited_word}){dotext}",      # " (edited)"
-            f"{stem}(1){dotext}",                   # duplicate (1)
-            f"{stem} (1){dotext}",                  # " (1)"
         ])
-        for n in range(2, 21):
-            candidates.append(f"{stem}({n}){dotext}")
-            candidates.append(f"{stem} ({n}){dotext}")
+
+    # Takeout may put the counter after the sidecar suffix or the extension.
+    # Never let a missing or ambiguous counter fall through to the prefix scan.
+    counter = re.search(r" *(\(\d+\))$", title)
+    if counter:
+        stem, ext = os.path.splitext(title[:counter.start()])
+        if ext[1:].lower() not in media_exts:
+            stem, ext = title[:counter.start()], ""
+        stems = {stem + space + counter[1] for space in ("", " ")}
+    elif json_ext[1:].lower() in media_exts and re.search(r"\(\d+\)$", file_name):
+        stems, ext = {file_name}, json_ext
+    else:
+        stems = set()
+
+    if stems:
+        extensions = [ext] if ext else ["." + e for e in media_exts]
+        for stem in stems:
+            for extension in extensions:
+                add_variants(stem, extension[1:])
+        names = {name.casefold() for name in candidates}
+        exact = {(s + e).casefold() for s in stems for e in extensions}
+        matches = [e.path for e in os.scandir(path)
+                   if e.name.casefold() in names and e.is_file()]
+        matches = [m for m in matches if os.path.basename(m).casefold() in exact] or matches
+        return matches[0] if len(matches) == 1 else None
 
     # First: exact "stem" from sanitized title
     for ext in media_exts:
@@ -187,6 +207,8 @@ def search_media(path: str, title: str, edited_word: str) -> Optional[str]:
         if not e.is_file():
             continue
         name_cf = e.name.casefold()
+        if re.search(r"\(\d+\)", name_cf[len(base_cf):]):
+            continue
         if name_cf.startswith(base_cf):
             t = sniff_type(e.path)
             if t and t[0] in ("jpeg", "png", "tiff", "heic", "mov", "mp4"):
